@@ -1,0 +1,41 @@
+{
+  "scenario": "pd-4k-cold-50",
+  "concurrency": 128,
+  "seed": 12345,
+  "dp": 8,
+  "eligible": true,
+  "draft_block_size": 4,
+  "native_report_dir": "/tmp/dsv41-issue26-pd/runs-peak128-mc13/pd-4k-cold-50-c128-s12345/outputs/20261129_070108/performances/dsv41-sharegpt",
+  "submitted_rows": 320,
+  "failed": 0,
+  "failure_examples": [],
+  "steady_requests": 192,
+  "steady_seconds": 105.52217002213001,
+  "ttft_mean_ms": 3180.4,
+  "tpot_mean_ms": 33.9,
+  "e2e_mean_ms": 72657.3,
+  "ttft_p99_ms": 12660.6,
+  "tpot_p99_ms": 45.8,
+  "e2e_max_ms": 100630.9,
+  "output_toks_per_s": 3726.3828,
+  "cache_hit_rate": 0.0,
+  "spec_accept_rate": 0.5360945894090561,
+  "spec_accepted_drafts": 268236,
+  "spec_proposed_drafts": 500352,
+  "spec_verify_calls": 125088,
+  "prompt_tokens": {
+    "min": 4096,
+    "mean": 4096.0,
+    "max": 4096
+  },
+  "output_tokens": {
+    "min": 2048,
+    "mean": 2048.0,
+    "max": 2048
+  },
+  "valid": true,
+  "count": 320,
+  "fixture": "/tmp/dsv41-issue26-pd/fixtures/4096-0-s12345",
+  "eplb_enabled": true,
+  "dspark_enabled": true
+}

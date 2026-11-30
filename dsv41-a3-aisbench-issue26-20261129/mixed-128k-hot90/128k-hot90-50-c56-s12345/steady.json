@@ -1,0 +1,36 @@
+{
+  "native_report_dir": "/tmp/dsv41-issue26-aisbench-151/runs-refill22/hot128-refill22/128k-hot90-50-c56-s12345/outputs/20261129_094334/performances/dsv41-sharegpt",
+  "concurrency": 56,
+  "submitted_rows": 336,
+  "failed": 0,
+  "failure_examples": [],
+  "steady_requests": 280,
+  "steady_seconds": 359.24397396697896,
+  "ttft_mean_ms": 20954.8,
+  "tpot_mean_ms": 49.4,
+  "e2e_mean_ms": 71471.5,
+  "ttft_p99_ms": 31112.2,
+  "tpot_p99_ms": 69.6,
+  "e2e_max_ms": 94448.9,
+  "output_toks_per_s": 798.1206,
+  "cache_hit_rate": 0.900390625,
+  "spec_accept_rate": 0.4693795649731118,
+  "spec_accepted_drafts": 187136,
+  "spec_proposed_drafts": 398688,
+  "spec_verify_calls": 99672,
+  "prompt_tokens": {
+    "min": 131072,
+    "mean": 131072.0,
+    "max": 131072
+  },
+  "output_tokens": {
+    "min": 1024,
+    "mean": 1024.0,
+    "max": 1024
+  },
+  "valid": true,
+  "count": 336,
+  "fixture": "/tmp/dsv41-a3-128k-h90-sweep-20261128/sharegpt-long-12345",
+  "eplb_enabled": true,
+  "dspark_enabled": true
+}

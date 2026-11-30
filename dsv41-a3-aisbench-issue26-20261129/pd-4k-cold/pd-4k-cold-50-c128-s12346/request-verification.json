@@ -1,0 +1,19 @@
+{
+  "folder": "peak128-mc13/pd-4k-cold-50-c128-s12346",
+  "raw_requests_verified": 320,
+  "source_sha256": "0a14d6079326982c2afd0d43bd877c80c63aaca7a0fa59b741e8027798dc7fd7",
+  "native_report_sha256": "bcfa1ad3a79f9dbf19de5a4dd8db8149000912537d88fee1dc6ab5ba463a08c1",
+  "steady_requests": 192,
+  "stable_output_tok_per_s": 3647.0145,
+  "input_tokens": 4096,
+  "output_tokens": 2048,
+  "cached_tokens": 0,
+  "speculative_accepted_drafts": 268966,
+  "speculative_proposed_drafts": 497464,
+  "speculative_verify_calls": 124366,
+  "speculative_acceptance": 0.5406743000498528,
+  "mean_ttft_ms": 3390.7,
+  "mean_tpot_ms": 33,
+  "seed": 12346,
+  "eligible": true
+}
