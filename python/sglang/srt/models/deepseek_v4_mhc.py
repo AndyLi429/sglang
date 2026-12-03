@@ -23,7 +23,7 @@ TODO: move dsv4 MHC into the same abstraction
 from __future__ import annotations
 
 import os
-from functools import partial
+from functools import cache, partial
 from typing import Any, Callable, NamedTuple, Optional, Tuple, TypeAlias, Union
 
 import msgspec
@@ -552,6 +552,7 @@ def _mhc_pre_impl() -> str:
         return override
     try:
         from sgl_kernel_npu.operators.utils.cann import detect_cann_version
+
         version = detect_cann_version()
     except Exception:
         return "auto"
@@ -800,6 +801,17 @@ def _compute_triplet(
     return coefficients
 
 
+@cache
+def _npu_mega_mhc_provider():
+    # Missing or incompatible optional wheels are common on CANN-only images.
+    # Resolve that case once per worker instead of importing at each boundary.
+    try:
+        import deep_gemm
+    except Exception:
+        return None
+    return deep_gemm if callable(getattr(deep_gemm, "mega_mhc", None)) else None
+
+
 def _can_use_mega_mhc(cfg: HcConfig) -> bool:
     """Single-pass Mega-mHC boundary.
 
@@ -815,10 +827,11 @@ def _can_use_mega_mhc(cfg: HcConfig) -> bool:
             return False
         if is_batch_invariant_mode_enabled():
             return False
+        provider = _npu_mega_mhc_provider()
+        if provider is None:
+            return False
         try:
-            import deep_gemm
-
-            return deep_gemm.get_num_sms() == 32
+            return provider.get_num_sms() == 32
         except Exception:
             return False
     if not envs.SGLANG_OPT_DSV41_MEGA_MHC_PREFILL.get():
