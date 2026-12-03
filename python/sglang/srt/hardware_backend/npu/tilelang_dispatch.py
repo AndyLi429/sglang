@@ -24,6 +24,22 @@ def _available(device):
 _launchers = {}
 
 
+@cache
+def _get_tile_kernels_op(module, name):
+    return getattr(import_module(f"tile_kernels.{module}"), name, None)
+
+
+def get_tile_kernels_op(device, module, name):
+    if (
+        device.type == "npu"
+        and envs.SGLANG_OPT_NPU_TILELANG.get()
+        and not torch.compiler.is_compiling()
+        and _available(device)
+    ):
+        return _get_tile_kernels_op(module, name)
+    return None
+
+
 def get_tilelang_kernel(device, path, *specialization):
     if (
         device.type != "npu"
