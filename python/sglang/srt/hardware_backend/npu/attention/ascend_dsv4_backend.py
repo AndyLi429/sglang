@@ -25,6 +25,7 @@ from sglang.srt.hardware_backend.npu.attention.dsv4_prefill_graph import (
     Dsv4PrefillGraphMetadata,
 )
 from sglang.srt.hardware_backend.npu.dsv4.dsv4_rope import Dsv4NpuRoPE, rope_cos_sin
+from sglang.srt.hardware_backend.npu.tilelang_dispatch import get_tilelang_kernel
 from sglang.srt.hardware_backend.npu.utils import is_npu_arch35
 from sglang.srt.layers.cp.base import get_cp_strategy
 from sglang.srt.layers.cp.utils import cp_materialize_global_token_order
@@ -1406,7 +1407,10 @@ class LowRatioCompressAscendBackendMixin:
                         x_global, (0, 0, 0, target_rows - x_global.shape[0])
                     )
                 latent = self._low_ratio_compress(
-                    layer, x_global[:target_rows], forward_batch.positions, forward_batch
+                    layer,
+                    x_global[:target_rows],
+                    forward_batch.positions,
+                    forward_batch,
                 )
                 if run_indexer and layer.indexer is not None and layer.indexer.owns_k:
                     self._dsv41_index_k_store(layer, latent)
@@ -2069,14 +2073,36 @@ class LowRatioCompressAscendBackendMixin:
             lengths = torch.empty((t, 1), dtype=torch.int32, device=positions.device)
             setattr(fm, "dsv41_win_sparse_indices", indices)
             setattr(fm, "dsv41_win_topk_length", lengths)
-        offsets = torch.arange(topk, dtype=positions.dtype, device=positions.device)
-        valid_len = torch.clamp(positions + 1, max=topk)
-        # Dead rows (batch padding / idle slots): see _dsv41_live_row_mask; the
-        # final-length mirror tells an idle dummy verify window from a live one.
         live_rows = self._dsv41_live_rows_for(fm, forward_batch, t)
+        kernel = None
+        if (
+            t
+            and topk == 128
+            and positions.dtype in (torch.int32, torch.int64)
+            and positions.is_contiguous()
+            and (
+                live_rows is None
+                or (live_rows.dtype == torch.bool and live_rows.is_contiguous())
+            )
+        ):
+            position_dtype = "int64" if positions.dtype == torch.int64 else "int32"
+            kernel = get_tilelang_kernel(
+                positions.device,
+                "speculative.dspark.npu_tilelang_window.expand_causal_swa_index_tl",
+                topk,
+                position_dtype,
+                live_rows is not None,
+            )
+        if kernel is not None:
+            mask = positions if live_rows is None else live_rows.view(torch.int8)
+            kernel(positions, mask, indices[:, 0, :], lengths.view(-1))
+            return indices, lengths
+
+        valid_len = torch.clamp(positions + 1, max=topk)
         if live_rows is not None:
             valid_len = torch.where(live_rows, valid_len, torch.zeros_like(valid_len))
         window_start = positions - valid_len + 1
+        offsets = torch.arange(topk, dtype=positions.dtype, device=positions.device)
         ids = window_start.unsqueeze(1) + offsets.unsqueeze(0)
         valid = offsets.unsqueeze(0) < valid_len.unsqueeze(1)
         ids = torch.where(valid, ids, ids.new_full((), -1))
@@ -2407,6 +2433,25 @@ class LowRatioCompressAscendBackendMixin:
         whose row order must not shift), so eager and every replay variant
         share one formula.
         """
+        if (
+            ratio == 2
+            and row_live is None
+            and positions.numel()
+            and positions.dtype == out_loc.dtype == torch.int64
+            and positions.is_contiguous()
+            and out_loc.is_contiguous()
+        ):
+            kernel = get_tilelang_kernel(
+                positions.device,
+                "attention.dsv4.npu_tilelang_cp.prepare_compressed_rows_tl",
+                page_size,
+            )
+            if kernel is not None:
+                keep = torch.empty_like(positions, dtype=torch.int8)
+                starts = torch.empty_like(positions)
+                slots = torch.empty_like(out_loc)
+                kernel(positions, out_loc, keep, starts, slots)
+                return keep.view(torch.bool), starts, slots
         keep = ((positions % ratio) == (ratio - 1)) & (out_loc >= page_size)
         if row_live is not None:
             keep = keep & (row_live > 0)
@@ -3169,17 +3214,37 @@ class DeepseekV4AscendAttnBackend(
         width = _dspark_sparse_width(swa_window, block_size)
         context_lens = seq_lens.clamp(max=swa_window)
 
-        positions = torch.full((bs, width), -1, dtype=torch.int32, device=device)
-        window_col = torch.arange(swa_window, dtype=torch.int32, device=device)
-        window_pos = (seq_lens - context_lens).unsqueeze(1) + window_col
-        window_valid = window_col.unsqueeze(0) < context_lens.unsqueeze(1)
-        positions[:, :swa_window] = torch.where(window_valid, window_pos, -1)
+        kernel = None
+        if bs and envs.SGLANG_OPT_NPU_DSPARK_TILELANG.get():
+            kernel = get_tilelang_kernel(
+                device,
+                "speculative.dspark.npu_tilelang_window.expand_swa_index_tl",
+                width,
+            )
+        if kernel is not None:
+            pivots = torch.stack(
+                (
+                    seq_lens - context_lens,
+                    context_lens,
+                    seq_lens,
+                    torch.full_like(seq_lens, block_size),
+                ),
+                dim=1,
+            )
+            positions = seq_lens.new_empty((bs, width))
+            kernel(pivots, positions)
+        else:
+            positions = torch.full((bs, width), -1, dtype=torch.int32, device=device)
+            window_col = torch.arange(swa_window, dtype=torch.int32, device=device)
+            window_pos = (seq_lens - context_lens).unsqueeze(1) + window_col
+            window_valid = window_col.unsqueeze(0) < context_lens.unsqueeze(1)
+            positions[:, :swa_window] = torch.where(window_valid, window_pos, -1)
 
-        block_off = torch.arange(block_size, dtype=torch.int32, device=device)
-        block_row = torch.arange(bs, device=device).unsqueeze(1)
-        positions[block_row, context_lens.unsqueeze(1) + block_off] = (
-            seq_lens.unsqueeze(1) + block_off
-        )
+            block_off = torch.arange(block_size, dtype=torch.int32, device=device)
+            block_row = torch.arange(bs, device=device).unsqueeze(1)
+            positions[block_row, context_lens.unsqueeze(1) + block_off] = (
+                seq_lens.unsqueeze(1) + block_off
+            )
 
         indices = (
             positions.view(bs, 1, width)

@@ -28,6 +28,13 @@ def _committed_swa_locations(
 
 def committed_swa_locations(cache_loc, full_to_swa_mapping, commit_lens, width):
     assert cache_loc.numel() == commit_lens.numel() * width
+    if cache_loc.device.type == "npu" and cache_loc.numel():
+        # transfer_to_npu can make is_cuda true here. Keep rejected slots out
+        # of the gather, just as the masked loads in the CUDA kernel do.
+        col = torch.arange(width, device=cache_loc.device)
+        committed = (col < commit_lens.reshape(-1, 1)).reshape(cache_loc.shape)
+        safe_loc = torch.where(committed, cache_loc, 0).long()
+        return torch.where(committed, full_to_swa_mapping[safe_loc], -1).to(torch.int32)
     out = torch.empty_like(cache_loc, dtype=torch.int32)
     if cache_loc.numel():
         _committed_swa_locations[(triton.cdiv(cache_loc.numel(), 256),)](

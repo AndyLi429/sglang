@@ -55,6 +55,7 @@ from sglang.srt.distributed.device_communicators.cuda_wrapper import (
 )
 from sglang.srt.distributed.parallel_state import inplace_all_reduce
 from sglang.srt.environ import envs
+from sglang.srt.hardware_backend.npu.tilelang_dispatch import get_tilelang_kernel
 from sglang.srt.hf_transformers.tokenizer import get_tokenizer
 from sglang.srt.layers.dp_attention import (
     attn_cp_all_gather_into_tensor,
@@ -528,7 +529,21 @@ class EngramHasher(nn.Module):
         device = input_ids.device
         input_ids = input_ids.to(torch.int64)
         shifts = torch.arange(n, device=device)
-        if kmode == MODE_DECODE:
+        kernel = None
+        if kmode == MODE_EXTEND and num_real and row is not None and starts is not None:
+            kernel = get_tilelang_kernel(
+                device, "embeddings.npu_tilelang_ngram.prepare_raw_ngram_tl", n
+            )
+        if kernel is not None:
+            tokens = input_ids.new_empty((num_real, n))
+            kernel(
+                input_ids.contiguous(),
+                history.to(torch.int64).contiguous(),
+                row.to(torch.int64).contiguous(),
+                starts.to(torch.int64).contiguous(),
+                tokens,
+            )
+        elif kmode == MODE_DECODE:
             tokens = torch.cat(
                 [input_ids.unsqueeze(-1), history.to(torch.int64).flip(-1)], dim=-1
             )
