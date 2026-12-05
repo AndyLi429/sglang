@@ -23,8 +23,10 @@ def _reference(q, cos, sin, positions):
     return torch_npu.npu_dynamic_mx_quant(q, dst_type=torch_npu.float4_e2m1fn_x2)
 
 
-@pytest.mark.parametrize("tokens,padding", [(1, 0), (17, 256), (4096, 0)])
-def test_dsv41_index_q_rope_mxfp4(tokens, padding):
+@pytest.mark.parametrize(
+    "tokens,heads,padding", [(1, 32, 0), (17, 32, 256), (17, 64, 0), (4096, 32, 0)]
+)
+def test_dsv41_index_q_rope_mxfp4(tokens, heads, padding):
     if not is_npu_arch35():
         pytest.skip("requires Ascend 950")
     pytest.importorskip("tilelang.ascend.language.simd")
@@ -32,7 +34,6 @@ def test_dsv41_index_q_rope_mxfp4(tokens, padding):
 
     from sglang.srt.hardware_backend.npu.dsv4.index_q import index_q_rope_mxfp4
 
-    heads = 32
     generator = torch.Generator().manual_seed(0)
     q = torch.randn(tokens, heads * 128 + padding, generator=generator)
     q = q.to(device="npu", dtype=torch.bfloat16)[:, padding:].view(tokens, heads, 128)

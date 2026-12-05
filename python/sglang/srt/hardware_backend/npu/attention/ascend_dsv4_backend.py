@@ -187,6 +187,16 @@ def _ds41_ops():
 
 
 @functools.cache
+def _dsv41_index_q_kernel():
+    try:
+        from sglang.srt.hardware_backend.npu.dsv4.index_q import index_q_rope_mxfp4
+    except ImportError as exc:
+        logger.warning("TileLang Index Q fusion is unavailable: %s", exc)
+        return None
+    return index_q_rope_mxfp4
+
+
+@functools.cache
 def _dsv41_a3_ops():
     """Use the paired BF16 A3 operators bundled by sgl-kernel-npu."""
     from sgl_kernel_npu.operators.attention import (
@@ -1869,12 +1879,10 @@ class LowRatioCompressAscendBackendMixin:
             layer.freqs_cis, getattr(layer, "rotary_emb", None)
         )
         if (
-            envs.SGLANG_NPU_DSV41_FUSED_INDEX_Q.get()
-            and is_npu_arch35()
+            is_npu_arch35()
             and forward_mode == ForwardMode.EXTEND
             and not get_is_capture_mode()
             and q.dtype == torch.bfloat16
-            and indexer.n_heads == 32
             and indexer.index_head_dim == 128
             and indexer.rope_head_dim == 64
             and q.stride()[1:] == (128, 1)
@@ -1882,12 +1890,12 @@ class LowRatioCompressAscendBackendMixin:
             and pos.dtype in (torch.int32, torch.int64)
             and pos.is_contiguous()
         ):
-            from sglang.srt.hardware_backend.npu.dsv4.index_q import index_q_rope_mxfp4
-
-            cos, sin = table.ensure_tables(torch.bfloat16, allow_build=False)
-            q_packed, descale_q = index_q_rope_mxfp4(q, cos, sin, pos)
-            w = indexer.head_weights(x).view(-1, indexer.n_heads).float()
-            return q_packed, descale_q, w
+            kernel = _dsv41_index_q_kernel()
+            if kernel is not None:
+                cos, sin = table.ensure_tables(torch.bfloat16, allow_build=False)
+                q_packed, descale_q = kernel(q, cos, sin, pos)
+                w = indexer.head_weights(x).view(-1, indexer.n_heads).float()
+                return q_packed, descale_q, w
         cos, sin = table.get_cos_sin(
             pos,
             torch.bfloat16,
