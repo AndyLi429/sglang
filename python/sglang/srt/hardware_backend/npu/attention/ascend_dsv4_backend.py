@@ -4212,14 +4212,9 @@ class DeepseekV4AscendAttnBackend(
                 and is_npu_arch35()
                 and not self.needs_cpu_seq_lens
             ):
-                from sgl_kernel_npu.operators.utils.cann import detect_cann_version
-
-                if detect_cann_version().startswith("9.2."):
-                    metadata.dspark_draft_metadata_table = (
-                        self._build_dspark_draft_metadata_table(
-                            metadata, tokens_per_req
-                        )
-                    )
+                metadata.dspark_draft_metadata_table = (
+                    self._build_dspark_draft_metadata_table(metadata, tokens_per_req)
+                )
 
         if self._is_dsv41_a3_dspark_draft:
             metadata.kernel_metadata["c1a_metadata"].copy_(
@@ -5323,7 +5318,10 @@ class DeepseekV4AscendAttnBackend(
                     fm.actual_seq_lengths_kv = torch.where(
                         forward_batch.req_pool_indices != 0, prefix + n_draft, prefix
                     )
-                    if self.is_hybrid_swa and self.full_to_swa_index_mapping is not None:
+                    if (
+                        self.is_hybrid_swa
+                        and self.full_to_swa_index_mapping is not None
+                    ):
                         # The base built only full pages. As in graph replay,
                         # leave one page of slack for the potentially lagging
                         # host bound.
@@ -5466,11 +5464,9 @@ class DeepseekV4AscendAttnBackend(
         actual_seq_lengths_kv: torch.Tensor,
         metadata: ForwardMetadata | None = None,
     ) -> dict:
-        fm = self.forward_metadata if metadata is None else metadata
         if self._is_dsv41_a3_dspark_draft:
-            return {
-                "c1a_metadata": self._dsv41_a3_draft_kernel_metadata(bs, metadata=fm)
-            }
+            return {"c1a_metadata": self._dsv41_a3_draft_kernel_metadata(bs)}
+        fm = self.forward_metadata if metadata is None else metadata
         common = {
             **_sparse_attn_kv_quant_kwargs(),
             "cu_seqlens_q": actual_seq_lengths_q_pa,
