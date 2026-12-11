@@ -1,0 +1,17 @@
+Offline Engine result 65536-1024-c64
+{
+  "input": 65536,
+  "output": 1024,
+  "concurrency": 64,
+  "success": 256,
+  "duration_s": 445.761603269988,
+  "avg_ttft_ms": 55153.69243429672,
+  "avg_tpot_ms": 50.342337686530364,
+  "output_tok_s": 588.0811583523159,
+  "total_tok_s": 38225.27529290053,
+  "stable_requests": 191,
+  "stable_duration_s": 314.14050547999796,
+  "stable_output_tok_s": 622.6003860952382,
+  "stable_avg_tpot_ms": 48.43138135485956,
+  "stable_avg_ttft_ms": 51308.424879685415
+}
